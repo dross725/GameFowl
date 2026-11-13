@@ -264,6 +264,26 @@ def notify_teller_online_status(teller_id, is_online):
         )
 
 
+def notify_force_logout(user_id, keep_session):
+    """Kick other live websocket clients for this user (single-session tellers)."""
+    channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
+    try:
+        async_to_sync(channel_layer.group_send)(
+            f'user_{user_id}',
+            {
+                'type': 'force_logout',
+                'keep_session': keep_session,
+            },
+        )
+    except Exception:
+        logger.exception(
+            "notify_force_logout: broadcast failed for user_id=%s",
+            user_id,
+        )
+
+
 def notify_payouts_held_status(held):
     """Broadcast live payout hold/resume to teller and administrator clients."""
     channel_layer = get_channel_layer()
@@ -292,11 +312,28 @@ class RoleBasedLoginView(LoginView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        SessionLog.objects.create(user=self.request.user, login_time=now())
-        groups = list(self.request.user.groups.values_list('name', flat=True))
+        user = self.request.user
+        groups = list(user.groups.values_list('name', flat=True))
+
+        # Tellers may only keep one live session. A new login replaces any
+        # previous laptop/browser session and kicks that client over websocket.
+        if 'teller' in groups:
+            keep_key = self.request.session.session_key
+            replaced = _invalidate_user_sessions(user, exclude_key=keep_key)
+            SessionLog.objects.filter(
+                user=user, logout_time__isnull=True,
+            ).update(logout_time=now())
+            notify_force_logout(user.pk, keep_key)
+            if replaced:
+                logger.info(
+                    "LOGIN: user=%s replaced %s previous session(s)",
+                    user.username, replaced,
+                )
+
+        SessionLog.objects.create(user=user, login_time=now())
         logger.info(
             "LOGIN: user=%s groups=%s ip=%s",
-            self.request.user.username, groups, _get_client_ip(self.request),
+            user.username, groups, _get_client_ip(self.request),
         )
         return response
 
@@ -3703,15 +3740,24 @@ def _admin_users_redirect(
     return redirect('admin-users')
 
 
-def _invalidate_user_sessions(user):
-    """Drop all active Django sessions for *user* after a password reset."""
+def _invalidate_user_sessions(user, exclude_key=None):
+    """Drop active Django sessions for *user*.
+
+    Optionally keep one session key (the newly created login session).
+    Returns the number of sessions deleted.
+    """
     from django.contrib.sessions.models import Session
     from django.utils.timezone import now as tz_now
 
+    deleted = 0
     for session in Session.objects.filter(expire_date__gte=tz_now()):
+        if exclude_key and session.session_key == exclude_key:
+            continue
         data = session.get_decoded()
         if str(data.get('_auth_user_id')) == str(user.pk):
             session.delete()
+            deleted += 1
+    return deleted
 
 
 def _password_validation_error(password, user=None):

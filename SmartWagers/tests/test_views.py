@@ -10,8 +10,8 @@ import pytest
 from django.test import Client
 from SmartWagers import services
 from SmartWagers.models import (
-    Event, Fight_Status, Settings, TellerStatus, TellerTransaction, Totals,
-    Wagers,
+    Event, Fight_Status, SessionLog, Settings, TellerStatus, TellerTransaction,
+    Totals, Wagers,
 )
 
 
@@ -92,6 +92,76 @@ class TestRoleBasedLoginView:
         assert response.status_code in (301, 302)
         assert '/user' in response['Location']
         assert '/administrator' not in response['Location']
+
+    def test_teller_second_login_invalidates_first_session(
+            self, teller_user, default_settings, settings):
+        settings.CHANNEL_LAYERS = {
+            'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'},
+        }
+        client_a = Client()
+        response_a = client_a.post('/login', {
+            'username': teller_user.username,
+            'password': 'tellerpass123',
+        })
+        assert response_a.status_code in (301, 302)
+        assert client_a.get('/user').status_code == 200
+
+        client_b = Client()
+        response_b = client_b.post('/login', {
+            'username': teller_user.username,
+            'password': 'tellerpass123',
+        })
+        assert response_b.status_code in (301, 302)
+
+        kicked = client_a.get('/user')
+        assert kicked.status_code in (301, 302)
+        assert 'login' in kicked['Location'].lower()
+        assert client_b.get('/user').status_code == 200
+
+        open_logs = SessionLog.objects.filter(
+            user=teller_user, logout_time__isnull=True,
+        )
+        assert open_logs.count() == 1
+        assert SessionLog.objects.filter(
+            user=teller_user, logout_time__isnull=False,
+        ).exists()
+
+    def test_admin_second_login_keeps_both_sessions(
+            self, admin_user, default_settings, settings):
+        settings.CHANNEL_LAYERS = {
+            'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'},
+        }
+        client_a = Client()
+        response_a = client_a.post('/login', {
+            'username': admin_user.username,
+            'password': 'adminpass123',
+        })
+        assert response_a.status_code in (301, 302)
+        assert client_a.get('/administrator').status_code == 200
+
+        client_b = Client()
+        response_b = client_b.post('/login', {
+            'username': admin_user.username,
+            'password': 'adminpass123',
+        })
+        assert response_b.status_code in (301, 302)
+
+        assert client_a.get('/administrator').status_code == 200
+        assert client_b.get('/administrator').status_code == 200
+
+    def test_other_device_reason_shows_message(self):
+        client = Client()
+        response = client.get('/login?reason=other_device')
+        assert response.status_code == 200
+        assert b'signed in on another device' in response.content
+
+    def test_teller_page_shows_welcome_label(
+            self, teller_user, default_settings):
+        client = Client()
+        client.force_login(teller_user)
+        response = client.get('/user')
+        assert response.status_code == 200
+        assert b'Welcome, Test Teller' in response.content
 
 
 # ---------------------------------------------------------------------------

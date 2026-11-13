@@ -110,8 +110,15 @@ class WagersConsumer(AsyncWebsocketConsumer):
             await self.close(code=4403)
             return
 
+        session = self.scope.get("session")
+        self.session_key = getattr(session, "session_key", None)
+        if self.session_key is None and isinstance(session, dict):
+            self.session_key = session.get("session_key")
+        self.user_group = f"user_{user.pk}"
+
         logger.info("WS CONNECTED: user=%s endpoint=/%s/", user.username, self.page)
         await self.channel_layer.group_add(self.page, self.channel_name)
+        await self.channel_layer.group_add(self.user_group, self.channel_name)
         await self.accept()
 
     async def disconnect(self, code):
@@ -124,6 +131,20 @@ class WagersConsumer(AsyncWebsocketConsumer):
         logger.debug("WS DISCONNECTED: user=%s endpoint=/%s/ code=%s", username, self.page, code)
         if re.match(r"^[a-zA-Z0-9_.-]{1,99}$", self.page):
             await self.channel_layer.group_discard(self.page, self.channel_name)
+        user_group = getattr(self, "user_group", None)
+        if user_group:
+            await self.channel_layer.group_discard(user_group, self.channel_name)
+
+    async def force_logout(self, event):
+        """Close this socket when another device takes over the account."""
+        keep_session = event.get("keep_session")
+        if keep_session and keep_session == getattr(self, "session_key", None):
+            return
+        await self.send(text_data=json.dumps({
+            "type": "force_logout",
+            "reason": "other_device",
+        }))
+        await self.close(code=4409)
 
     async def receive(self, text_data=None, bytes_data=None):
         if text_data is None:
