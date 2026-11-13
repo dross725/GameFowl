@@ -3,10 +3,10 @@
     "action": "heartbeat",
     "enabled": false,
     "extension_count": 0,
-    "last_seen": "2026-11-11T06:23:54Z",
+    "last_seen": "2026-11-13T09:46:22Z",
     "schema_version": 1,
-    "updated_at": "2026-11-11T06:23:54Z",
+    "updated_at": "2026-11-13T09:46:22Z",
     "valid_until": null
   },
-  "sig": "c6507b6f4f9d229b34fadd0cba5c552eb61446ca5056f49d5bcb23a40cc0d048"
+  "sig": "c71fbd1e354b220a733d0e4ff5152f3c69d1abe590d514bf97c449df5c30c3d9"
 }
