@@ -28,7 +28,7 @@ local_print_agent\prepare_vendor.bat
 That script:
 
 - Uses bundled `python\python.exe` (falls back to PATH only if the bundle is missing)
-- Verifies pywin32 (does **not** call pip / the internet)
+- Verifies pywin32. If it is missing, downloads and installs the matching wheel from PyPI (internet required for that step only)
 - Shows the detected Windows default printer and installed queues
 - Creates `config.json` from the example with `printer_name` left empty
 - Adds a silent Startup entry so the agent launches hidden on login

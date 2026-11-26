@@ -233,7 +233,7 @@
       <li>Install the USB receipt printer driver in Windows.</li>
       <li>Set that printer as the <strong>Windows default printer</strong>.</li>
       <li>Unzip <span class="pa-code">SmartWagers-PrintAgent.zip</span> (for example to <span class="pa-code">C:\SmartWagers\local_print_agent\</span>).</li>
-      <li>Double-click <span class="pa-code">install_print_agent.bat</span>. It verifies the bundled Python, shows the detected default printer, and adds Startup.</li>
+      <li>Double-click <span class="pa-code">install_print_agent.bat</span>. It verifies the bundled Python, downloads pywin32 from the internet if it is missing, shows the detected default printer, and adds Startup.</li>
       <li>Optional: create <span class="pa-code">server.env</span> from <span class="pa-code">server.env.example</span>, then run <span class="pa-code">create_teller_shortcut.bat</span>.</li>
       <li>Test: open <span class="pa-code">http://127.0.0.1:8765/health</span> on that PC.</li>
     </ol>

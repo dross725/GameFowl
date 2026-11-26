@@ -179,7 +179,7 @@ Without this step, Admin → Print Agent downloads will not include an offline P
 3. Unzip `SmartWagers-PrintAgent.zip` on the cashier PC
    (e.g. `C:\SmartWagers\local_print_agent\`)
 4. Run `install_print_agent.bat`
-   - Uses the bundled `python\` runtime (no system Python / no internet)
+   - Uses the bundled `python\` runtime when present. If pywin32 is missing, the installer downloads it from PyPI (internet required for that step only)
    - Shows the detected Windows default printer (leave `printer_name` empty)
    - Creates `config.json` if missing
    - Adds the agent to the Windows **Startup** folder so it auto-starts on login
