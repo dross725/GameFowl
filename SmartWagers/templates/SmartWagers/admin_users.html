@@ -22,6 +22,7 @@
                     </ul>
                 </li>
                 <li><a href="{% url 'admin-event-report' %}">Reports</a></li>
+                <li><a href="{% url 'downloads' %}">Downloads</a></li>
             </ul>
             <div id="nav-actions">
                 <span class="nav-welcome">Welcome, {{ request.user.get_full_name|default:request.user.username }}</span>

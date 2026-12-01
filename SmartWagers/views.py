@@ -21,6 +21,7 @@ from django.contrib.auth.models import Group, User
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.views import LogoutView
 from django.utils.timezone import now
+from django.utils.text import slugify
 from django.conf import settings
 import io
 import logging
@@ -2902,6 +2903,43 @@ def admin_commission(request):
     total_commission = commission_report['total_commission']
     total_pot_all = commission_report['total_pot']
 
+    fight_from = request.GET.get('fight_from', '').strip()
+    fight_to = request.GET.get('fight_to', '').strip()
+    export_error = None
+    if request.GET.get('export') == 'xlsx':
+        try:
+            fight_from_number = int(fight_from) if fight_from else None
+            fight_to_number = int(fight_to) if fight_to else None
+            if (
+                (fight_from_number is not None and fight_from_number < 1)
+                or (fight_to_number is not None and fight_to_number < 1)
+            ):
+                raise ValueError
+            if (
+                fight_from_number is not None
+                and fight_to_number is not None
+                and fight_from_number > fight_to_number
+            ):
+                export_error = 'The starting fight number cannot be greater than the ending fight number.'
+        except ValueError:
+            export_error = 'Fight numbers must be positive whole numbers.'
+
+        if export_error is None:
+            selected_fights = [
+                fight for fight in fight_commissions
+                if (
+                    (fight_from_number is None or fight['fightnum'] >= fight_from_number)
+                    and (fight_to_number is None or fight['fightnum'] <= fight_to_number)
+                )
+            ]
+            if not selected_fights:
+                export_error = 'No completed fights were found in that range.'
+            else:
+                return _commission_xlsx_response(
+                    selected_fights, active_event, plasada,
+                    fight_from_number, fight_to_number,
+                )
+
     return render(request, 'SmartWagers/admin_commission.html', {
         'fight_commissions': fight_commissions,
         'total_commission': total_commission,
@@ -2909,7 +2947,76 @@ def admin_commission(request):
         'plasada': plasada,
         'plasada_pct': plasada * 100,
         'active_event': active_event,
+        'fight_from': fight_from,
+        'fight_to': fight_to,
+        'export_error': export_error,
     })
+
+
+def _commission_xlsx_response(fights, event, plasada, fight_from, fight_to):
+    """Build an Excel workbook for the selected inclusive fight-number range."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = 'Commission Totals'
+
+    event_name = event.name if event is not None else 'All Time'
+
+    sheet.append(['Commission Totals'])
+    sheet.append(['Event', event_name])
+    sheet.append(['Fight range', f'{fight_from or "First"} to {fight_to or "Last"}'])
+    sheet.append(['Plasada rate', float(plasada or 0)])
+    sheet.append([])
+    sheet.append(['Fight #', 'Winner', 'Total Pot', 'Commission', 'Date'])
+
+    for fight in fights:
+        sheet.append([
+            fight['fightnum'],
+            fight['side'],
+            float(fight['totalpot'] or 0),
+            float(fight['commission'] or 0),
+            fight['date'],
+        ])
+
+    title_fill = PatternFill('solid', fgColor='1F4E78')
+    header_fill = PatternFill('solid', fgColor='D9EAF7')
+    for cell in sheet[1]:
+        cell.fill = title_fill
+        cell.font = Font(color='FFFFFF', bold=True, size=14)
+    sheet.merge_cells('A1:E1')
+    for cell in sheet[6]:
+        cell.fill = header_fill
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal='center')
+
+    sheet['B4'].number_format = '0.0%'
+    for row in range(7, sheet.max_row + 1):
+        sheet.cell(row=row, column=3).number_format = '₱#,##0.00'
+        sheet.cell(row=row, column=4).number_format = '₱#,##0.00'
+        sheet.cell(row=row, column=5).number_format = 'yyyy-mm-dd'
+    sheet.column_dimensions['A'].width = 14
+    sheet.column_dimensions['B'].width = 20
+    sheet.column_dimensions['C'].width = 18
+    sheet.column_dimensions['D'].width = 18
+    sheet.column_dimensions['E'].width = 16
+    sheet.freeze_panes = 'A7'
+    sheet.auto_filter.ref = f'A6:E{sheet.max_row}'
+
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+
+    event_slug = slugify(event_name) or 'all-time'
+    range_slug = f'{fight_from or "first"}-{fight_to or "last"}'
+    filename = f'commission-{event_slug}-fights-{range_slug}.xlsx'
+    response = HttpResponse(
+        output.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
 
 
 @group_required('admin')

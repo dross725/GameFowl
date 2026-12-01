@@ -23,6 +23,7 @@
                     </ul>
                 </li>
                 <li><a href="{% url 'admin-event-report' %}">Reports</a></li>
+                <li><a href="{% url 'downloads' %}">Downloads</a></li>
             </ul>
             <div id="nav-actions">
                 <span class="nav-welcome">Welcome, {{ request.user.get_full_name|default:request.user.username }}</span>
@@ -239,6 +240,60 @@
     padding: 4px 0;
   }
 
+  #cm-export-form {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+    background: #1b1e27;
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 10px;
+  }
+  .cm-export-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .cm-export-field label {
+    color: rgba(255,255,255,0.55);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .cm-export-field input {
+    width: 110px;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 6px;
+    background: #12151c;
+    color: white;
+    font-size: 13px;
+  }
+  #cm-export-button {
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 6px;
+    background: #217346;
+    color: white;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  #cm-export-button:hover { background: #29945a; }
+  #cm-export-help {
+    color: rgba(255,255,255,0.35);
+    font-size: 11px;
+    align-self: center;
+  }
+  #cm-export-error {
+    width: 100%;
+    color: #ff7675;
+    font-size: 12px;
+  }
+
   @media (max-width: 768px) {
     #cm-wrapper { padding: 10px 10px 16px; gap: 10px; }
     .cm-card { flex: 1; min-width: 130px; padding: 10px 14px; }
@@ -299,6 +354,24 @@
   </div>
 
   {% if fight_commissions %}
+  <form id="cm-export-form" method="get" action="{% url 'admin-commission' %}">
+    <div class="cm-export-field">
+      <label for="fight-from">Fight # from</label>
+      <input id="fight-from" name="fight_from" type="number" min="1" step="1"
+             value="{{ fight_from }}" placeholder="First">
+    </div>
+    <div class="cm-export-field">
+      <label for="fight-to">Fight # to</label>
+      <input id="fight-to" name="fight_to" type="number" min="1" step="1"
+             value="{{ fight_to }}" placeholder="Last">
+    </div>
+    <button id="cm-export-button" type="submit" name="export" value="xlsx">Export to Excel</button>
+    <span id="cm-export-help">The range is inclusive. Leave both blank to export all fights.</span>
+    {% if export_error %}
+      <div id="cm-export-error" role="alert">{{ export_error }}</div>
+    {% endif %}
+  </form>
+
   <div id="cm-table-container">
     <table id="cm-table">
       <thead>

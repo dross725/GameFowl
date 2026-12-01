@@ -22,6 +22,7 @@
                     </ul>
                 </li>
                 <li><a href="{% url 'admin-event-report' %}">Reports</a></li>
+                <li><a href="{% url 'downloads' %}">Downloads</a></li>
             </ul>
             <div id="nav-actions">
                 <span class="nav-welcome">Welcome, {{ request.user.get_full_name|default:request.user.username }}</span>
@@ -174,6 +175,7 @@
     color: rgba(255,255,255,0.45);
     line-height: 1.5;
   }
+  .pa-note a { color: #8eb4ff; }
 </style>
 {% endblock css_files %}
 
@@ -224,6 +226,7 @@
       {% endif %}
       <a class="pa-download-btn" href="{% url 'admin-print-agent-download' %}">Download Windows Print Agent</a>
       <p class="pa-note">Local teller settings (<span class="pa-code">config.json</span>, logs) are not included in the zip.</p>
+      <p class="pa-note">Tellers can download this package from the <a href="{% url 'downloads' %}">Downloads</a> page, along with printer drivers added there.</p>
     {% endif %}
   </div>
 
