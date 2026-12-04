@@ -1,6 +1,6 @@
 {% load humanize %}SmartWagers commission report
 Event: {{ report.event_name }}
-{% if report.location %}Location: {{ report.location }}
+{% if report.location %}Sent from: {{ report.location }}
 {% endif %}Started: {{ report.started_at|default:"—" }}
 Ended: {{ report.ended_at|default:"—" }}
 Plasada: {{ report.plasada_pct|floatformat:2 }}%

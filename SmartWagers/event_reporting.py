@@ -188,7 +188,11 @@ def _send_commission_email(row):
         'recipients': row.recipients,
     }
     event_name = payload.get('event_name') or f'Event {row.event_id}'
-    subject = f'SmartWagers commission report — {event_name}'
+    site = (payload.get('location') or '').strip()
+    if site:
+        subject = f'SmartWagers commission report — {site} — {event_name}'
+    else:
+        subject = f'SmartWagers commission report — {event_name}'
     text_body = render_to_string(
         'SmartWagers/email/commission_report.txt',
         context,
