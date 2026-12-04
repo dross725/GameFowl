@@ -76,7 +76,7 @@ def test_event_setup_and_admin_closeout_controls_are_wired():
     assert '#starteventmodal .modal-content' in admin_template
     assert 'width: 600px' in admin_template
     assert '#event_setup_tellers input[type="checkbox"]' in admin_template
-    assert 'max-height: 140px' in admin_template
+    assert 'max-height: 280px' in admin_template
     assert 'overflow-y: auto' in admin_template
     assert 'Edit Event Setup' in admin_runtime
     assert "id='event_name_input' maxlength='200'" in admin_template

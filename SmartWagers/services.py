@@ -35,6 +35,17 @@ from reportlab.lib.units import mm
 
 logger = logging.getLogger('SmartWagers.services')
 
+
+def _latest_columns(model, columns, *, descending=True):
+    """Return the requested columns of the first/last row (by pk) as a tuple.
+
+    Uses ``values_list`` so no model instance is built, while still going
+    through the ORM (column mapping, DB routing, value conversion).
+    Returns None when the table is empty.
+    """
+    order = '-pk' if descending else 'pk'
+    return model.objects.order_by(order).values_list(*columns).first()
+
 _CLIENT_REQUEST_ID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     re.IGNORECASE,
@@ -76,11 +87,11 @@ class PendingWagerAwaitingApprovalError(Exception):
 
 def get_teller_bet_limit():
     """Return the configured teller bet limit (0 = no limit / no approval required)."""
-    setting = Settings.objects.order_by('-id').first()
-    if setting is None:
+    row = _latest_columns(Settings, ('teller_bet_limit',))
+    if row is None:
         return 0.0
     try:
-        return float(setting.teller_bet_limit or 0)
+        return float(row[0] or 0)
     except (TypeError, ValueError):
         return 0.0
 
@@ -174,14 +185,14 @@ def invalidate_comm_cache():
 
 
 def get_control_status():
-    m_control_status = Settings.objects.order_by('-id').values_list('M_control_status', flat=True).first()
-    w_control_status = Settings.objects.order_by('-id').values_list('W_control_status', flat=True).first()
-
+    row = _latest_columns(Settings, ('M_control_status', 'W_control_status'))
+    if row is None:
+        return ("Open", "Open")
+    m_control_status, w_control_status = row
     if m_control_status is None:
         m_control_status = "Open"
     if w_control_status is None:
         w_control_status = "Open"
-
     return (m_control_status, w_control_status)
 
 
@@ -240,15 +251,7 @@ def _lock_totals():
 def add_total(amount, side):
     with db_transaction.atomic():
         _lock_totals()
-        latest = Totals.objects.order_by('-id').first()
-        if latest:
-            m_total   = latest.mtotal
-            w_total   = latest.wtotal
-            total_pot = latest.totalpot
-            fn        = latest.fightnum
-        else:
-            m_total = w_total = total_pot = 0
-            fn = 0
+        m_total, _m_payout, w_total, _w_payout, total_pot, fn = get_Totals()
 
         if side.upper() == "MERON":
             m_total += amount
@@ -671,10 +674,10 @@ def is_wager_receipt_printing_enabled():
 
 def is_discard_trailing_3_6_enabled():
     """Return whether bets ending in 3 or 6 should be rejected (wrong punch guard)."""
-    setting = Settings.objects.order_by('-id').first()
-    if setting is None:
+    row = _latest_columns(Settings, ('discard_trailing_3_6',))
+    if row is None:
         return True
-    return bool(setting.discard_trailing_3_6)
+    return bool(row[0])
 
 
 def is_wrong_punch_amount(amount):
@@ -2263,23 +2266,32 @@ def build_wager_receipt_payload(wager):
         'date': wager.created_at.strftime("%Y-%m-%d %H:%M:%S"),
     }
 
+def _fight_status_row():
+    return _latest_columns(
+        Fight_Status,
+        ('overall_status', 'meron_status', 'wala_status', 'fightnum'),
+        descending=False,
+    )
+
+
 def is_betting_open(side):
     """Teller-level check: overall match must be OPEN *and* the specific side must be OPEN.
 
     Intentionally stricter than is_match_open(). Tellers are blocked when a
     single side is closed; admins may still bet until overall Close Betting.
     """
-    fight_status = Fight_Status.objects.order_by('id').first()
-    if fight_status is None:
+    row = _fight_status_row()
+    if row is None:
         return False
+    overall_status, meron_status, wala_status, _fightnum = row
 
-    if fight_status.overall_status != "OPEN":
+    if overall_status != "OPEN":
         return False
 
     if side == "MERON":
-        return fight_status.meron_status == "OPEN"
+        return meron_status == "OPEN"
     if side == "WALA":
-        return fight_status.wala_status == "OPEN"
+        return wala_status == "OPEN"
 
     return False
 
@@ -2291,10 +2303,10 @@ def is_match_open():
     bets on that side. Admins are blocked only when Close Betting sets overall
     status away from OPEN.
     """
-    fight_status = Fight_Status.objects.order_by('id').first()
-    if fight_status is None:
+    row = _fight_status_row()
+    if row is None:
         return False
-    return fight_status.overall_status == "OPEN"
+    return row[0] == "OPEN"
 
 def print_wager_reciept(amount, side, fightnum, transaction_id, date, cashier="Juan DelaCruz"):
     logger.debug(
@@ -2435,22 +2447,14 @@ def update_control_status(side, status):
     return
 
 def get_Totals():
-    latest_totals = Totals.objects.order_by('-id').first()
-    if latest_totals:
-        m_total = latest_totals.mtotal
-        m_payout = latest_totals.mpayout
-        w_total = latest_totals.wtotal
-        w_payout = latest_totals.wpayout
-        total_pot = latest_totals.totalpot
-        fight_num = latest_totals.fightnum
-    else:
-        m_total = 0
-        m_payout = 0
-        w_total = 0
-        w_payout = 0
-        total_pot = 0
-        fight_num = 0
-    return (m_total, m_payout, w_total, w_payout, total_pot, fight_num)
+    """Latest running totals as (meron, meron payout, wala, wala payout, pot, fight)."""
+    row = _latest_columns(
+        Totals,
+        ('mtotal', 'mpayout', 'wtotal', 'wpayout', 'totalpot', 'fightnum'),
+    )
+    if row:
+        return row
+    return (0, 0, 0, 0, 0, 0)
 
 def update_wagers(status, fight_num=0):
     if fight_num == 0:
@@ -2592,13 +2596,19 @@ def endmatch(winner):
     update_fightresults(winner)
 
 def get_fight_status():
-    fight_status = Fight_Status.objects.order_by('id').first()
-    if fight_status is None:
+    row = _fight_status_row()
+    if row is None:
         logger.warning("Fight_Status row missing — creating default CLOSE state")
         fightnum = get_fightnum()
         fight_status = Fight_Status(fightnum=fightnum, overall_status='CLOSE', meron_status='CLOSE', wala_status='CLOSE')
         fight_status.save()
-    return (fight_status.overall_status, fight_status.meron_status, fight_status.wala_status, fight_status.fightnum)
+        return (
+            fight_status.overall_status,
+            fight_status.meron_status,
+            fight_status.wala_status,
+            fight_status.fightnum,
+        )
+    return row
 
 def initialize_totals():
     logger.debug("Initializing totals for fight=%s", get_fightnum())
@@ -3410,15 +3420,7 @@ def cancel_bet(transaction_id, requesting_cashier=None):
 def deduct_totals(side, amount):
     with db_transaction.atomic():
         _lock_totals()
-        latest = Totals.objects.order_by('-id').first()
-        if latest:
-            m_total   = latest.mtotal
-            w_total   = latest.wtotal
-            total_pot = latest.totalpot
-            fn        = latest.fightnum
-        else:
-            m_total = w_total = total_pot = 0
-            fn = 0
+        m_total, _m_payout, w_total, _w_payout, total_pot, fn = get_Totals()
 
         if side.upper() == "MERON":
             m_total -= amount

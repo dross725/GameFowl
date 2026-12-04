@@ -1037,14 +1037,18 @@ class TestEventCommissionEmail:
         message = mail.outbox[0]
         assert message.to == []
         assert message.bcc == ['sender@example.com', 'boss@example.com']
+        assert message.subject == (
+            'SmartWagers commission report — Tuba, Benguet — '
+            + event.name
+        )
         assert 'MERON' in message.body
         assert 'DRAW' in message.body
-        assert 'Location: Tuba, Benguet' in message.body
+        assert 'Sent from: Tuba, Benguet' in message.body
         assert 'Plasada: 5.00%' in message.body
         assert '₱1,000.00' in message.body
         assert '₱50.00' in message.body
         assert message.alternatives[0][1] == 'text/html'
-        assert 'Location: Tuba, Benguet' in message.alternatives[0][0]
+        assert 'Sent from: Tuba, Benguet' in message.alternatives[0][0]
         assert 'Plasada: 5.00%' in message.alternatives[0][0]
         assert '₱1,000.00' in message.alternatives[0][0]
         assert '₱50.00' in message.alternatives[0][0]

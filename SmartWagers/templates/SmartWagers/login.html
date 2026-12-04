@@ -10,6 +10,11 @@
 <body>
   <div class="login-container">
     <h2>Welcome Back</h2>
+    {% if request.GET.reason == 'other_device' %}
+      <div class="error-message">
+        <p>You were signed out because your account was signed in on another device.</p>
+      </div>
+    {% endif %}
     <form method="post">
       {% csrf_token %}
       <label for="username">Username</label>

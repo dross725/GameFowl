@@ -116,6 +116,49 @@ async def test_teller_rejected_from_administrator_endpoint(teller_user, settings
     await communicator.disconnect()
 
 
+@pytest.mark.asyncio
+async def test_force_logout_closes_other_session():
+    """A force_logout for a different session key kicks the live socket."""
+    from SmartWagers.consumers import WagersConsumer
+
+    consumer = WagersConsumer()
+    consumer.session_key = 'old-session-key'
+    consumer.send = AsyncMock()
+    consumer.close = AsyncMock()
+
+    await consumer.force_logout({
+        'type': 'force_logout',
+        'keep_session': 'new-session-key',
+    })
+
+    consumer.send.assert_awaited_once_with(
+        text_data=json.dumps({
+            'type': 'force_logout',
+            'reason': 'other_device',
+        })
+    )
+    consumer.close.assert_awaited_once_with(code=4409)
+
+
+@pytest.mark.asyncio
+async def test_force_logout_keeps_matching_session():
+    """The newly logged-in session must not kick itself."""
+    from SmartWagers.consumers import WagersConsumer
+
+    consumer = WagersConsumer()
+    consumer.session_key = 'keep-me'
+    consumer.send = AsyncMock()
+    consumer.close = AsyncMock()
+
+    await consumer.force_logout({
+        'type': 'force_logout',
+        'keep_session': 'keep-me',
+    })
+
+    consumer.send.assert_not_awaited()
+    consumer.close.assert_not_awaited()
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
 async def test_malformed_json_returns_error_without_disconnect(admin_user, settings):

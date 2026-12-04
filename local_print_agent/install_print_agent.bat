@@ -5,11 +5,13 @@ REM  Run this on each Windows cashier/teller PC.
 REM
 REM  What it does:
 REM    1. Uses bundled python\ (embeddable 3.12 + pywin32) when present
-REM    2. Verifies pywin32 / shows Windows default printer
-REM    3. Creates config.json from the example if not present
-REM    4. Adds a silent VBS launcher to Windows Startup
+REM    2. Verifies pywin32. If it is missing, downloads and installs it from PyPI
+REM    3. Shows the Windows default printer
+REM    4. Creates config.json from the example if not present
+REM    5. Adds a silent VBS launcher to Windows Startup
 REM
-REM  Offline: no pip / no internet required when python\ is bundled.
+REM  Offline when the bundle already includes pywin32.
+REM  Internet is required only when pywin32 must be downloaded.
 REM ============================================================
 
 setlocal EnableDelayedExpansion
@@ -58,7 +60,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM -- Verify pywin32 (do NOT pip install from the network)
+REM -- Verify pywin32. Download it from PyPI when this Python does not have it.
 echo.
 echo Verifying pywin32...
 "%PY%" -c "import win32print, win32con; print('win32print/win32con: OK')"
@@ -72,11 +74,29 @@ if errorlevel 1 (
     )
     "%PY%" -c "import win32print, win32con; print('win32print/win32con: OK')"
     if errorlevel 1 (
-        echo ERROR: pywin32 is missing or broken for this Python.
-        echo        Re-download the Print Agent zip after running prepare_vendor.bat
-        echo        on the server, or reinstall the offline package.
-        pause
-        exit /b 1
+        echo.
+        echo pywin32 was not found for this Python.
+        echo Downloading and installing pywin32 from the internet...
+        if not exist "%AGENT_DIR%ensure_pywin32.py" (
+            echo ERROR: ensure_pywin32.py is missing from %AGENT_DIR%
+            pause
+            exit /b 1
+        )
+        "%PY%" "%AGENT_DIR%ensure_pywin32.py"
+        if errorlevel 1 (
+            echo.
+            echo ERROR: Could not download or install pywin32.
+            echo        This step needs internet access to https://pypi.org
+            echo        Fix the connection, then run install_print_agent.bat again.
+            pause
+            exit /b 1
+        )
+        "%PY%" -c "import win32print, win32con; print('win32print/win32con: OK')"
+        if errorlevel 1 (
+            echo ERROR: pywin32 installed but win32print still cannot be imported.
+            pause
+            exit /b 1
+        )
     )
 )
 

@@ -23,8 +23,10 @@
                     </ul>
                 </li>
                 <li><a href="{% url 'admin-event-report' %}">Reports</a></li>
+                <li><a href="{% url 'downloads' %}">Downloads</a></li>
             </ul>
             <div id="nav-actions">
+                <span class="nav-welcome">Welcome, {{ request.user.get_full_name|default:request.user.username }}</span>
                 <form method="post" action="{% url 'logout' %}">
                     {% csrf_token %}
                     <button type="submit" class="nav-logout-button" name="logout-button">Logout</button>
