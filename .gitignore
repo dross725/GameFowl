@@ -9,6 +9,10 @@ venv/
 env/
 ENV/
 
+# Admin-uploaded teller files (printer drivers and similar)
+downloads/*
+!downloads/.gitkeep
+
 # Django local artifacts
 db.sqlite3
 db.sqlite3-journal

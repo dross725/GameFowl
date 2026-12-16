@@ -20,6 +20,7 @@ txaio==23.1.1
 # Receipt generation
 reportlab==4.4.3
 python-barcode==0.15.1
+openpyxl==3.1.5
 
 # Static file serving
 whitenoise==6.9.0

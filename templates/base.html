@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}SmartWagers{% endblock title %}</title>
-    <link rel="stylesheet" href="{% static "app.css" %}?v=22">
+    <link rel="stylesheet" href="{% static "app.css" %}?v=23">
 
     {% block css_files %}{% endblock css_files %}
     <script src="{% static 'SmartWagers/app_lock.js' %}?v=1"></script>
@@ -34,8 +34,10 @@
                         </ul>
                     </li>
                     <li><a href="{% url "teller-report" %}">Reports</a></li>
+                    <li><a href="{% url "downloads" %}">Downloads</a></li>
                 </ul>
                 <div id="nav-actions">
+                    <span class="nav-welcome">Welcome, {{ request.user.get_full_name|default:request.user.username }}</span>
                     <form method="post" action="{% url "logout" %}">
                         {% csrf_token %}
                         <button type="submit" class="nav-logout-button" name="logout-button">Logout</button>

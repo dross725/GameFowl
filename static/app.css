@@ -192,9 +192,17 @@ a:hover {
 #nav-actions {
   display: flex;
   align-items: center;
+  gap: 12px;
   margin-left: 16px;
   padding-left: 20px;
   border-left: 1px solid var(--border);
+}
+
+.nav-welcome {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .nav-logout-button {

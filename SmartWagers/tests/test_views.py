@@ -10,8 +10,8 @@ import pytest
 from django.test import Client
 from SmartWagers import services
 from SmartWagers.models import (
-    Event, Fight_Status, Settings, TellerStatus, TellerTransaction, Totals,
-    Wagers,
+    Event, Fight_Results, Fight_Status, SessionLog, Settings, TellerStatus,
+    TellerTransaction, Totals, Wagers,
 )
 
 
@@ -27,6 +27,64 @@ def _open_fight(fightnum=1):
     )
     Totals.objects.create(fightnum=fightnum, mtotal=0, wtotal=0, mpayout=0, wpayout=0, totalpot=0)
     Wagers.objects.create(fightnum=fightnum, side='START', wager=0, cashier='System', registered=True)
+
+
+@pytest.mark.django_db
+class TestCommissionExcelExport:
+
+    @staticmethod
+    def _create_fight(event, fightnum, totalpot=1000):
+        return Fight_Results.objects.create(
+            event=event,
+            fightnum=fightnum,
+            side='MERON',
+            mtotal=totalpot,
+            wtotal=0,
+            mpayout=1,
+            wpayout=0,
+            totalpot=totalpot,
+            odds='1',
+        )
+
+    def test_exports_only_inclusive_selected_range(
+            self, admin_user, active_event, default_settings):
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        for fightnum in (4, 5, 7, 10, 11):
+            self._create_fight(active_event, fightnum, totalpot=fightnum * 100)
+
+        client = Client()
+        client.force_login(admin_user)
+        response = client.get(
+            '/administrator/commission/',
+            {'export': 'xlsx', 'fight_from': '5', 'fight_to': '10'},
+        )
+
+        assert response.status_code == 200
+        assert response['Content-Type'] == (
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        workbook = load_workbook(BytesIO(response.content), data_only=True)
+        sheet = workbook['Commission Totals']
+        assert [sheet.cell(row=row, column=1).value for row in range(7, 10)] == [5, 7, 10]
+        assert sheet.max_row == 9
+        assert all(sheet.cell(row=row, column=1).value != 'TOTAL' for row in range(1, 10))
+
+    def test_reversed_range_shows_validation_error(
+            self, admin_user, active_event, default_settings):
+        self._create_fight(active_event, 5)
+        client = Client()
+        client.force_login(admin_user)
+
+        response = client.get(
+            '/administrator/commission/',
+            {'export': 'xlsx', 'fight_from': '10', 'fight_to': '5'},
+        )
+
+        assert response.status_code == 200
+        assert b'starting fight number cannot be greater' in response.content
+        assert response['Content-Type'].startswith('text/html')
 
 
 # ---------------------------------------------------------------------------
@@ -92,6 +150,76 @@ class TestRoleBasedLoginView:
         assert response.status_code in (301, 302)
         assert '/user' in response['Location']
         assert '/administrator' not in response['Location']
+
+    def test_teller_second_login_invalidates_first_session(
+            self, teller_user, default_settings, settings):
+        settings.CHANNEL_LAYERS = {
+            'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'},
+        }
+        client_a = Client()
+        response_a = client_a.post('/login', {
+            'username': teller_user.username,
+            'password': 'tellerpass123',
+        })
+        assert response_a.status_code in (301, 302)
+        assert client_a.get('/user').status_code == 200
+
+        client_b = Client()
+        response_b = client_b.post('/login', {
+            'username': teller_user.username,
+            'password': 'tellerpass123',
+        })
+        assert response_b.status_code in (301, 302)
+
+        kicked = client_a.get('/user')
+        assert kicked.status_code in (301, 302)
+        assert 'login' in kicked['Location'].lower()
+        assert client_b.get('/user').status_code == 200
+
+        open_logs = SessionLog.objects.filter(
+            user=teller_user, logout_time__isnull=True,
+        )
+        assert open_logs.count() == 1
+        assert SessionLog.objects.filter(
+            user=teller_user, logout_time__isnull=False,
+        ).exists()
+
+    def test_admin_second_login_keeps_both_sessions(
+            self, admin_user, default_settings, settings):
+        settings.CHANNEL_LAYERS = {
+            'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'},
+        }
+        client_a = Client()
+        response_a = client_a.post('/login', {
+            'username': admin_user.username,
+            'password': 'adminpass123',
+        })
+        assert response_a.status_code in (301, 302)
+        assert client_a.get('/administrator').status_code == 200
+
+        client_b = Client()
+        response_b = client_b.post('/login', {
+            'username': admin_user.username,
+            'password': 'adminpass123',
+        })
+        assert response_b.status_code in (301, 302)
+
+        assert client_a.get('/administrator').status_code == 200
+        assert client_b.get('/administrator').status_code == 200
+
+    def test_other_device_reason_shows_message(self):
+        client = Client()
+        response = client.get('/login?reason=other_device')
+        assert response.status_code == 200
+        assert b'signed in on another device' in response.content
+
+    def test_teller_page_shows_welcome_label(
+            self, teller_user, default_settings):
+        client = Client()
+        client.force_login(teller_user)
+        response = client.get('/user')
+        assert response.status_code == 200
+        assert b'Welcome, Test Teller' in response.content
 
 
 # ---------------------------------------------------------------------------

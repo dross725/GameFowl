@@ -3,10 +3,21 @@ let userSocket = null;
 let _userWsReconnectTimer = null;
 let _userWsReconnectAttempt = 0;
 let _userWsPageUnloading = false;
+let _userWsForceLogout = false;
 
 window.addEventListener('beforeunload', () => {
     _userWsPageUnloading = true;
 });
+
+function redirectForcedLogout() {
+    _userWsForceLogout = true;
+    _userWsPageUnloading = true;
+    if (_userWsReconnectTimer) {
+        clearTimeout(_userWsReconnectTimer);
+        _userWsReconnectTimer = null;
+    }
+    window.location.href = '/login?reason=other_device';
+}
 
 function openWsDisconnectedModal() {
     const modal = document.getElementById('ws_disconnected_modal');
@@ -81,10 +92,14 @@ function connectUserSocket() {
         console.error("WebSocket Error:", error);
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
         console.log("WebSocket disconnected!");
         updateStatus("Disconnected");
-        if (_userWsPageUnloading) return;
+        if (_userWsPageUnloading || _userWsForceLogout) return;
+        if (event && (event.code === 4409 || event.code === 4401)) {
+            redirectForcedLogout();
+            return;
+        }
         openWsDisconnectedModal();
         scheduleUserSocketReconnect();
     };
@@ -94,6 +109,10 @@ async function handleUserSocketMessage(event) {
     const data = JSON.parse(event.data);
     console.log("Data received from server: ", data);
     console.log("This is the user.js file");
+    if (data && data.type === 'force_logout') {
+        redirectForcedLogout();
+        return;
+    }
     if (window.applyAppLockState) applyAppLockState(data);
 
     // Update left and right values

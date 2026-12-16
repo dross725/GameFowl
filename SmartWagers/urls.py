@@ -2,8 +2,9 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib.auth import views as auth_views
 from django.urls import path
 from django.views.generic import RedirectView
-from . import views
 from . import print_queue
+from . import staff_downloads
+from . import views
 
 urlpatterns = [
     path('login', views.RoleBasedLoginView.as_view(template_name='SmartWagers/login.html'), name='login'),
@@ -55,6 +56,15 @@ urlpatterns = [
         RedirectView.as_view(pattern_name='admin-users', permanent=False),
         name="admin-create-user",
     ),
+    path("downloads/", staff_downloads.downloads_page, name="downloads"),
+    path("downloads/file/<str:filename>/", staff_downloads.downloads_file, name="downloads-file"),
+    path(
+        "downloads/builtin/<slug:kind>/",
+        staff_downloads.downloads_builtin,
+        name="downloads-builtin",
+    ),
+    path("downloads/upload/", staff_downloads.downloads_upload, name="downloads-upload"),
+    path("downloads/delete/", staff_downloads.downloads_delete, name="downloads-delete"),
     path("administrator/print-agent/", views.admin_print_agent, name="admin-print-agent"),
     path(
         "administrator/print-agent/download/",
