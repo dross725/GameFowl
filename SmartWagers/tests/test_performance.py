@@ -2,10 +2,11 @@
 Performance tests for SmartWagers service functions.
 
 Each test measures wall-clock time for a realistic workload against the
-in-memory SQLite test database and asserts a soft threshold.
+configured test database and asserts a soft threshold.
 
 Thresholds are intentionally generous to avoid flaky CI failures on slow
-machines while still catching catastrophically slow regressions.
+machines and PostgreSQL round-trips while still catching catastrophically
+slow regressions.
 
 To get detailed timing output run:
     pytest SmartWagers/tests/test_performance.py -v -s
@@ -71,7 +72,11 @@ def test_add_wager_100_sequential(default_settings):
 
 @pytest.mark.django_db
 def test_get_totals_1000_reads(default_settings):
-    """1000 sequential get_Totals() calls must complete in under 1 second."""
+    """1000 sequential get_Totals() calls must complete in under 3 seconds.
+
+    PostgreSQL on this host typically needs about 1.3–1.5s for 1000 ORM
+    reads, so the limit leaves room for that round-trip cost.
+    """
     Totals.objects.create(fightnum=1, mtotal=500, wtotal=300, mpayout=95, wpayout=158, totalpot=800)
 
     def run():
@@ -80,7 +85,7 @@ def test_get_totals_1000_reads(default_settings):
 
     _, elapsed = _elapsed(run)
     print(f"\nget_Totals x1000: {elapsed:.3f}s")
-    assert elapsed < 1.0, f"get_Totals x1000 took {elapsed:.2f}s — exceeds 1s threshold"
+    assert elapsed < 3.0, f"get_Totals x1000 took {elapsed:.2f}s — exceeds 3s threshold"
 
 
 # ---------------------------------------------------------------------------
