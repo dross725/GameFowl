@@ -2519,6 +2519,27 @@ def _reconciled_fight_totals():
     return m_total, float(m_payout), w_total, float(w_payout), total_pot, fightnum
 
 
+_TERMINAL_FIGHT_STATUSES = ('COMPLETE', 'CANCELLED')
+
+
+def _fight_result_exists(fightnum, event):
+    """True when this event already stored a result for *fightnum*."""
+    qs = Fight_Results.objects.filter(fightnum=fightnum)
+    if event is None:
+        return qs.filter(event__isnull=True).exists()
+    return qs.filter(event=event).exists()
+
+
+def _settle_blocked_reason(fightnum, event, status_row):
+    """Return why the current fight cannot be ended or cancelled, or None."""
+    current = status_row.overall_status if status_row is not None else None
+    if current in _TERMINAL_FIGHT_STATUSES:
+        return f'status={current}'
+    if _fight_result_exists(fightnum, event):
+        return 'result_exists'
+    return None
+
+
 def update_fightresults(side):
     with db_transaction.atomic():
         _lock_totals()
@@ -2527,6 +2548,13 @@ def update_fightresults(side):
 
 def _record_fight_result(side):
     m_total, m_payout, w_total, w_payout, total_pot, fightnum = _reconciled_fight_totals()
+    active_event = get_active_event()
+    if _fight_result_exists(fightnum, active_event):
+        logger.warning(
+            "FIGHT RESULT IGNORED: fight=%s event=%s already has a result",
+            fightnum, getattr(active_event, 'pk', None),
+        )
+        return
 
     if m_payout < w_payout:
         meron_odds = "Llamado"
@@ -2550,7 +2578,6 @@ def _record_fight_result(side):
         odds = "DRAW"
         side = "DRAW"
 
-    active_event = get_active_event()
     add_fight_result = Fight_Results(
         fightnum=fightnum, side=side, mtotal=m_total, wtotal=w_total,
         mpayout=m_payout, wpayout=w_payout, totalpot=total_pot, odds=odds,
@@ -2561,6 +2588,38 @@ def _record_fight_result(side):
     endmatch.save()
     initialize_totals()
     return
+
+
+def _settle_current_fight(*, marker, status_key, result_side):
+    """End or cancel the live fight once.
+
+    A second End/Cancel must not insert another Fight_Results row: commission
+    reports sum every result, so a duplicate doubles that fight's pot.
+    """
+    with db_transaction.atomic():
+        _lock_totals()
+        status_row = (
+            Fight_Status.objects.select_for_update().order_by('id').first()
+        )
+        fightnum = get_fightnum()
+        active_event = get_active_event()
+        blocked = _settle_blocked_reason(fightnum, active_event, status_row)
+        if blocked:
+            logger.warning(
+                "FIGHT SETTLE IGNORED: fight=%s marker=%s reason=%s",
+                fightnum, marker, blocked,
+            )
+            return False
+
+        if marker == 'END':
+            logger.info("FIGHT ENDED: fight=%s winner=%s", fightnum, result_side)
+        else:
+            logger.info("FIGHT CANCELLED: fight=%s", fightnum)
+        update_wagers(marker)
+        update_fight_status(status_key)
+        _record_fight_result(result_side)
+        return True
+
 
 def startnewmatch():
     fn = get_fightnum()
@@ -2582,18 +2641,18 @@ def closematch():
     update_fight_status("CLOSED", "BOTH")
 
 def cancelmatch():
-    fightnum = get_fightnum()
-    logger.info("FIGHT CANCELLED: fight=%s", fightnum)
-    update_wagers("CANCELLED")
-    update_fight_status("CANCEL")
-    update_fightresults("CANCELLED")
+    _settle_current_fight(
+        marker='CANCELLED',
+        status_key='CANCEL',
+        result_side='CANCELLED',
+    )
 
 def endmatch(winner):
-    fightnum = get_fightnum()
-    logger.info("FIGHT ENDED: fight=%s winner=%s", fightnum, winner)
-    update_wagers("END")
-    update_fight_status("END")
-    update_fightresults(winner)
+    _settle_current_fight(
+        marker='END',
+        status_key='END',
+        result_side=winner,
+    )
 
 def get_fight_status():
     row = _fight_status_row()

@@ -188,6 +188,16 @@ class TestCancelMatch:
         assert w == 0
         assert pot == 0
 
+    def test_second_cancel_does_not_duplicate_result(self, default_settings):
+        services.startnewmatch()
+        fn = services.get_fightnum()
+        services.cancelmatch()
+        services.cancelmatch()
+        assert Fight_Results.objects.filter(fightnum=fn).count() == 1
+        assert Wagers.objects.filter(
+            fightnum=fn, side='CANCELLED', cashier='System',
+        ).count() == 2  # cancel marker + result marker from the first cancel
+
 
 # ---------------------------------------------------------------------------
 # endmatch
@@ -296,6 +306,38 @@ class TestEndMatch:
         result = Fight_Results.objects.get(fightnum=fn)
         assert result.mtotal == pytest.approx(500.0)
         assert result.wtotal == pytest.approx(1500.0)
+
+    def test_second_end_does_not_duplicate_result_or_pot(self, default_settings):
+        """A repeated End must keep one result so commission is not doubled."""
+        from SmartWagers.event_reporting import build_commission_report
+
+        services.startnewmatch()
+        fn = services.get_fightnum()
+        services.add_wager(500, 'MERON', fn, cashier='teller1')
+        services.add_wager(300, 'WALA', fn, cashier='teller2')
+
+        services.endmatch('MERON')
+        services.endmatch('MERON')
+
+        results = list(Fight_Results.objects.filter(fightnum=fn))
+        assert len(results) == 1
+        assert results[0].side == 'MERON'
+        assert results[0].totalpot == pytest.approx(800.0)
+        assert Wagers.objects.filter(
+            fightnum=fn, side='END', cashier='System',
+        ).count() == 1
+        report = build_commission_report(plasada=0.07)
+        assert report['total_pot'] == pytest.approx(800.0)
+        assert report['fight_count'] == 1
+
+    def test_end_after_cancel_does_not_write_a_second_result(self, default_settings):
+        services.startnewmatch()
+        fn = services.get_fightnum()
+        services.cancelmatch()
+        services.endmatch('MERON')
+        results = list(Fight_Results.objects.filter(fightnum=fn))
+        assert len(results) == 1
+        assert results[0].side == 'CANCELLED'
 
 
 # ---------------------------------------------------------------------------

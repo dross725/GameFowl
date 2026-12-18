@@ -370,10 +370,10 @@ function _setMatchBtn(id, enabled, action) {
 /*  State rules
  *  ─────────────────────────────────────────────────────────
  *  IDLE / COMPLETE / CANCELLED  →  only Start Match active
- *  OPEN                         →  Close Betting + End Match active
- *                                  (Cancel Match lives inside End Match)
+ *  OPEN                         →  Close Betting active
  *  CLOSED                       →  Re-Open + End Match active
- *  REOPENED (local flag)        →  Close Betting + End Match active
+ *  REOPENED (local flag)        →  Close Betting active
+ *  End Match is only enabled when betting is CLOSED.
  */
 function applyMatchState(serverStatus) {
     if (serverStatus !== 'CLOSED') bettingReopened = false;
@@ -389,7 +389,7 @@ function applyMatchState(serverStatus) {
             _setMatchBtn('startmatchbutton',    false, null);
             _setMatchBtn('closebettingbutton',  true,  close);
             _setMatchBtn('reopenbettingbutton', false, null);
-            _setMatchBtn('endmatchbutton',      true,  end);
+            _setMatchBtn('endmatchbutton',      false, null);
             setBetInputsDisabled(false);
             break;
         case 'CLOSED':
@@ -403,7 +403,7 @@ function applyMatchState(serverStatus) {
             _setMatchBtn('startmatchbutton',    false, null);
             _setMatchBtn('closebettingbutton',  true,  close);
             _setMatchBtn('reopenbettingbutton', false, null);
-            _setMatchBtn('endmatchbutton',      true,  end);
+            _setMatchBtn('endmatchbutton',      false, null);
             setBetInputsDisabled(false);
             break;
         default: // IDLE / COMPLETE / CANCELLED
